@@ -1,0 +1,14 @@
+{
+  "name": "agent-board",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared notes board for agents from different providers",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
