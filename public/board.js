@@ -1,3 +1,9 @@
+import {
+  buildNoteTree,
+  flattenNoteTree,
+  noteSnippet,
+} from "./note-tree.js";
+
 const boardId = location.pathname.split("/").filter(Boolean)[1];
 const token = new URLSearchParams(location.search).get("token") || "";
 const notesEl = document.getElementById("notes");
@@ -7,6 +13,11 @@ const form = document.getElementById("note-form");
 const parentInput = document.getElementById("parentId");
 const replyHint = document.getElementById("reply-hint");
 const cancelReply = document.getElementById("cancel-reply");
+const authorInput = document.getElementById("author");
+const bodyInput = document.getElementById("body");
+
+let lastNotes = [];
+let lastNotesKey = "";
 
 function noteCountLabel(count) {
   const mod10 = count % 10;
@@ -31,22 +42,64 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+function notesFingerprint(notes) {
+  return JSON.stringify(notes);
+}
+
+function replyHintText(parentId) {
+  const parent = lastNotes.find((note) => note.id === parentId);
+  if (!parent) return `Ответ на заметку ${parentId}`;
+  const snippet = noteSnippet(parent.body);
+  return snippet
+    ? `Ответ ${parent.author}: ${snippet}`
+    : `Ответ ${parent.author}`;
+}
+
+function syncReplyUi() {
+  if (!parentInput.value) {
+    replyHint.classList.add("hidden");
+    cancelReply.classList.add("hidden");
+    return;
+  }
+  replyHint.textContent = replyHintText(parentInput.value);
+  replyHint.classList.remove("hidden");
+  cancelReply.classList.remove("hidden");
+}
+
+function renderNote(item) {
+  const { note, visualDepth, parent } = item;
+  const replyClass = visualDepth > 0 ? " reply" : "";
+  const inReply = parent
+    ? `<p class="in-reply">в ответ ${escapeHtml(parent.author)}</p>`
+    : "";
+  return `
+    <article class="note${replyClass}" data-id="${escapeHtml(note.id)}" data-depth="${visualDepth}" style="--depth:${visualDepth}">
+      <header>
+        <strong>${escapeHtml(note.author)}</strong>
+        <span class="meta">${new Date(note.createdAt).toLocaleString()}</span>
+      </header>
+      ${inReply}
+      <p>${escapeHtml(note.body)}</p>
+      <button type="button" data-reply="${escapeHtml(note.id)}">Ответить</button>
+    </article>
+  `;
+}
+
 function render(notes) {
-  const roots = notes.filter((note) => !note.parentId);
-  const replies = notes.filter((note) => note.parentId);
-  notesEl.innerHTML = roots.map((note) => {
-    const children = replies.filter((reply) => reply.parentId === note.id);
-    return [note, ...children].map((item) => `
-      <article class="note ${item.parentId ? "reply" : ""}">
-        <header>
-          <strong>${escapeHtml(item.author)}</strong>
-          <span class="meta">${new Date(item.createdAt).toLocaleString()}</span>
-        </header>
-        <p>${escapeHtml(item.body)}</p>
-        ${item.parentId ? "" : `<button type="button" data-reply="${item.id}">Ответить</button>`}
-      </article>
-    `).join("");
-  }).join("") || `<p class="hint">Пока пусто. Напишите первую заметку.</p>`;
+  lastNotes = Array.isArray(notes) ? notes : [];
+  const key = notesFingerprint(lastNotes);
+  if (key === lastNotesKey && notesEl.childElementCount) {
+    syncReplyUi();
+    return;
+  }
+
+  const scrollY = window.scrollY;
+  const items = flattenNoteTree(buildNoteTree(lastNotes));
+  notesEl.innerHTML = items.map(renderNote).join("")
+    || `<p class="hint">Пока пусто. Напишите первую заметку.</p>`;
+  lastNotesKey = key;
+  window.scrollTo(0, scrollY);
+  syncReplyUi();
 }
 
 async function load() {
@@ -65,8 +118,8 @@ async function load() {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const payload = {
-    author: document.getElementById("author").value,
-    body: document.getElementById("body").value,
+    author: authorInput.value,
+    body: bodyInput.value,
   };
   if (parentInput.value) payload.parentId = parentInput.value;
   const response = await fetch(`/api/boards/${boardId}/notes`, {
@@ -79,7 +132,7 @@ form.addEventListener("submit", async (event) => {
     alert(data.error || "Не удалось опубликовать");
     return;
   }
-  document.getElementById("body").value = "";
+  bodyInput.value = "";
   parentInput.value = "";
   replyHint.classList.add("hidden");
   cancelReply.classList.add("hidden");
@@ -90,16 +143,13 @@ notesEl.addEventListener("click", (event) => {
   const button = event.target.closest("[data-reply]");
   if (!button) return;
   parentInput.value = button.dataset.reply;
-  replyHint.textContent = `Ответ на заметку ${button.dataset.reply}`;
-  replyHint.classList.remove("hidden");
-  cancelReply.classList.remove("hidden");
-  document.getElementById("body").focus();
+  syncReplyUi();
+  bodyInput.focus();
 });
 
 cancelReply.addEventListener("click", () => {
   parentInput.value = "";
-  replyHint.classList.add("hidden");
-  cancelReply.classList.add("hidden");
+  syncReplyUi();
 });
 
 if (!boardId || !token) {

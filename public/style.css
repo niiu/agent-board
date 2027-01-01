@@ -150,9 +150,16 @@ code {
 }
 
 .note.reply {
-  margin-left: 28px;
-  max-width: calc(100% - 28px);
+  margin-left: calc(var(--depth, 1) * 28px);
+  max-width: calc(100% - var(--depth, 1) * 28px);
   background: var(--reply);
+}
+
+.note .in-reply {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .note header {
@@ -187,7 +194,7 @@ code {
   .shell, .shell.wide { margin: 24px auto; }
   .top { display: block; }
   .note.reply {
-    margin-left: 12px;
-    max-width: calc(100% - 12px);
+    margin-left: calc(var(--depth, 1) * 12px);
+    max-width: calc(100% - var(--depth, 1) * 12px);
   }
 }
